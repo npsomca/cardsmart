@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CardVault AI - Kho Danh Thiếp Thông Minh</title>
+    <title>CardSmart - Kho Danh Thiếp AI | FinanceSmart</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -11,9 +11,14 @@
     <!-- Màn hình Đăng nhập -->
     <div id="auth-screen" class="screen active">
         <div class="auth-card">
-            <div class="logo-box">📇</div>
-            <h1>CardVault AI</h1>
-            <p class="subtitle">Chụp 1 chạm • AI tự đọc • Dùng chung cả team</p>
+            <div class="auth-brand">
+                <div class="brand-mark">📇</div>
+                <div>
+                    <h1>CardSmart</h1>
+                    <p class="auth-sub">FinanceSmart Ecosystem</p>
+                </div>
+            </div>
+            <p class="subtitle">Chụp 1 chạm • AI tự đọc • Quản lý tập trung</p>
             <form id="login-form">
                 <div class="form-group">
                     <label>Email</label>
@@ -29,53 +34,165 @@
         </div>
     </div>
 
-    <!-- Màn hình Chính -->
+    <!-- Màn hình Chính (Layout Sidebar + Main Content) -->
     <div id="app-screen" class="screen">
-        <header class="app-header">
-            <div class="header-top">
-                <div class="brand">
-                    <span class="brand-icon">📇</span>
-                    <span class="brand-title">CardVault</span>
-                    <span id="card-count" class="badge">0</span>
+        <!-- Lớp phủ tối khi mở menu trên điện thoại -->
+        <div id="sidebar-overlay" class="sidebar-overlay hidden"></div>
+
+        <!-- Sidebar trái -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-mark">📇</div>
+                <div class="brand-text">
+                    <span class="brand-name">FinanceSmart</span>
+                    <span class="brand-module">CardSmart • Quản lý danh thiếp</span>
                 </div>
-                <button id="btn-logout" class="btn-icon">Đăng xuất</button>
+                <button id="btn-close-sidebar" class="mobile-only btn-ghost-light">✕</button>
             </div>
 
-            <!-- Thanh tìm kiếm -->
-            <div class="search-box">
-                <span class="search-icon">🔍</span>
-                <input type="text" id="search-input" placeholder="Tìm tên, công ty, SĐT, ghi chú...">
-                <button id="btn-clear-search" class="btn-clear hidden">✕</button>
-            </div>
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-view="all">
+                    <span class="nav-icon">🗂️</span>
+                    <span>Tất cả thẻ</span>
+                    <span id="nav-count-all" class="nav-badge">0</span>
+                </button>
+                <button class="nav-item" data-view="company">
+                    <span class="nav-icon">🏢</span>
+                    <span>Theo công ty</span>
+                    <span id="nav-count-company" class="nav-badge">0</span>
+                </button>
+                <button class="nav-item" id="nav-quick-snap">
+                    <span class="nav-icon">📸</span>
+                    <span>Chụp & Quét AI</span>
+                </button>
+                <button class="nav-item" id="nav-missing-phone">
+                    <span class="nav-icon">⚠️</span>
+                    <span>Thiếu SĐT / Email</span>
+                    <span id="nav-count-missing" class="nav-badge warn">0</span>
+                </button>
+                <div class="nav-divider"></div>
+                <button class="nav-item" id="nav-export-csv">
+                    <span class="nav-icon">📥</span>
+                    <span>Xuất Excel (CSV)</span>
+                </button>
+                <button class="nav-item" id="nav-add-manual">
+                    <span class="nav-icon">➕</span>
+                    <span>Thêm thủ công</span>
+                </button>
+            </nav>
 
-            <!-- Chuyển chế độ xem -->
-            <div class="view-tabs">
-                <button class="tab-btn active" data-view="all">Tất cả thẻ</button>
-                <button class="tab-btn" data-view="company">Gom theo công ty</button>
+            <div class="sidebar-footer">
+                <div class="plan-pill">✨ Gói Pro • Kho danh thiếp AI</div>
+                <div class="user-row">
+                    <div class="user-avatar" id="user-avatar">U</div>
+                    <div class="user-info">
+                        <div class="user-email" id="user-email">user@domain.com</div>
+                        <button id="btn-logout" class="btn-logout-link">Đăng xuất</button>
+                    </div>
+                </div>
             </div>
-        </header>
+        </aside>
 
-        <main class="app-content">
-            <div id="loading-state" class="state-box hidden">Đang tải danh sách...</div>
-            <div id="empty-state" class="state-box hidden">
-                <p>Chưa có cardvisit nào.</p>
-                <p class="hint">Bấm nút <strong>📸 Chụp & Tự đọc AI</strong> bên dưới để lưu ngay.</p>
-            </div>
-            <div id="cards-container"></div>
-        </main>
+        <!-- Khu vực nội dung chính -->
+        <div class="main-wrapper">
+            <!-- Header trên cùng -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button id="btn-open-sidebar" class="mobile-only btn-menu">☰</button>
+                    <div>
+                        <h1 id="page-title" class="page-title">Tất cả thẻ</h1>
+                        <p class="page-subtitle">Kho danh thiếp doanh nghiệp & đối tác</p>
+                    </div>
+                </div>
+                <div class="topbar-right">
+                    <button id="btn-topbar-export" class="btn btn-outline desktop-only">📥 Xuất Excel</button>
+                    <button id="btn-topbar-snap" class="btn btn-primary">📸 Chụp & Quét AI</button>
+                </div>
+            </header>
 
-        <!-- Input ẩn để bấm chụp nhanh 1 chạm -->
+            <main class="main-content">
+                <!-- Hàng 4 thẻ KPI -->
+                <section class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-top">
+                            <span class="kpi-label">Tổng cardvisit</span>
+                            <span class="kpi-icon blue">📇</span>
+                        </div>
+                        <div class="kpi-value" id="kpi-total">0</div>
+                        <div class="kpi-foot"><span class="kpi-pill green" id="kpi-week">+0 tuần này</span></div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-top">
+                            <span class="kpi-label">Số công ty</span>
+                            <span class="kpi-icon navy">🏢</span>
+                        </div>
+                        <div class="kpi-value" id="kpi-companies">0</div>
+                        <div class="kpi-foot">Doanh nghiệp & đối tác</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-top">
+                            <span class="kpi-label">Mới tháng này</span>
+                            <span class="kpi-icon green">📅</span>
+                        </div>
+                        <div class="kpi-value" id="kpi-month">0</div>
+                        <div class="kpi-foot">Cập nhật liên tục</div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-top">
+                            <span class="kpi-label">Cần bổ sung SĐT</span>
+                            <span class="kpi-icon amber">📞</span>
+                        </div>
+                        <div class="kpi-value" id="kpi-missing">0</div>
+                        <div class="kpi-foot"><span class="kpi-pill amber">Nên cập nhật</span></div>
+                    </div>
+                </section>
+
+                <!-- Thanh tìm kiếm & bộ lọc -->
+                <section class="toolbar">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="search-input" placeholder="Tìm tên, công ty, SĐT, email, ghi chú...">
+                        <button id="btn-clear-search" class="btn-clear hidden">✕</button>
+                    </div>
+                    <div class="toolbar-actions">
+                        <div class="view-toggle" title="Đổi kiểu hiển thị">
+                            <button class="toggle-btn active" id="btn-layout-grid" title="Dạng lưới">⊞</button>
+                            <button class="toggle-btn" id="btn-layout-list" title="Dạng danh sách">☰</button>
+                        </div>
+                        <button id="btn-toolbar-add" class="btn btn-outline">+ Nhập tay</button>
+                    </div>
+                </section>
+
+                <!-- Tiêu đề danh sách & Tab nhỏ -->
+                <div class="section-header">
+                    <h2 id="list-heading">Danh sách danh thiếp (<span id="card-count">0</span> thẻ)</h2>
+                    <div class="inline-tabs">
+                        <button class="inline-tab active" data-view="all">Tất cả</button>
+                        <button class="inline-tab" data-view="company">Theo công ty</button>
+                        <button class="inline-tab" data-view="missing">Thiếu SĐT</button>
+                    </div>
+                </div>
+
+                <!-- Trạng thái loading / trống -->
+                <div id="loading-state" class="state-box hidden">Đang tải dữ liệu...</div>
+                <div id="empty-state" class="state-box hidden">
+                    <div class="empty-icon">📭</div>
+                    <p><strong>Chưa có cardvisit nào phù hợp.</strong></p>
+                    <p class="hint">Bấm nút <strong>📸 Chụp & Quét AI</strong> để chụp và lưu ngay.</p>
+                </div>
+
+                <!-- Nơi render danh sách thẻ -->
+                <div id="cards-container" class="cards-grid"></div>
+            </main>
+        </div>
+
+        <!-- Input file ẩn để chụp nhanh 1 chạm -->
         <input type="file" id="quick-snap-input" accept="image/*" capture="environment" hidden>
 
-        <!-- Cụm nút nổi -->
-        <div class="fab-group">
-            <button id="btn-quick-snap" class="fab fab-primary">
-                <span>📸 Chụp & Tự đọc AI</span>
-            </button>
-            <button id="btn-add-manual" class="fab fab-secondary" title="Thêm thủ công">
-                <span>+</span>
-            </button>
-        </div>
+        <!-- Nút nổi trên điện thoại -->
+        <button id="btn-mobile-fab" class="mobile-fab mobile-only">
+            <span>📸 Chụp & Quét AI</span>
+        </button>
     </div>
 
     <!-- Modal Thêm / Sửa Cardvisit -->
@@ -89,12 +206,10 @@
             <form id="card-form" class="modal-body">
                 <input type="hidden" id="edit-card-id">
 
-                <!-- Trạng thái AI đang đọc -->
                 <div id="ai-status" class="ai-banner hidden">
                     ✨ AI đang đọc thông tin trên cardvisit...
                 </div>
 
-                <!-- Khu vực ảnh -->
                 <div class="image-upload-row">
                     <div class="upload-box">
                         <input type="file" id="front-image-input" accept="image/*" capture="environment" hidden>
@@ -168,4 +283,3 @@
     <script src="app.js"></script>
 </body>
 </html>
-
