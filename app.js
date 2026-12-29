@@ -402,9 +402,91 @@ function blobToBase64(blob) {
     });
 }
 
+// Hàm tự bóc tách Email, SĐT, Tên, Công ty từ text thô của Tesseract
+function parseOcrText(rawText) {
+    const lines = rawText
+        .split("\n")
+        .map(l => l.trim())
+        .filter(l => l.length > 1);
+
+    const result = {
+        full_name: "",
+        company: "",
+        job_title: "",
+        phone: "",
+        email: "",
+        address: ""
+    };
+
+    // 1. Bóc Email
+    const emailMatch = rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    if (emailMatch) result.email = emailMatch[0];
+
+    // 2. Bóc Số điện thoại (ưu tiên số di động VN 09/08/07/05/03 hoặc +84)
+    const phoneMatches = rawText.match(/(?:\+84|0)(?:[\s.\-()]*\d){8,10}/g);
+    if (phoneMatches && phoneMatches.length > 0) {
+        result.phone = phoneMatches[0].replace(/[^\d+]/g, "");
+    }
+
+    // 3. Bóc Công ty (dòng có từ khóa công ty / cty / tnhh / cp / ltd / jsc / corp / group)
+    const compLine = lines.find(l =>
+        /(công ty|cty|tnhh|cổ phần|tập đoàn|ltd|jsc|corp|inc|group|co\.,)/i.test(l)
+    );
+    if (compLine) result.company = compLine;
+
+    // 4. Bóc Chức vụ (dòng có từ khóa chức danh phổ biến)
+    const titleLine = lines.find(l =>
+        /(giám đốc|trưởng phòng|quản lý|chuyên viên|director|manager|head of|ceo|cfo|cto|founder|sales|account)/i.test(l)
+    );
+    if (titleLine) result.job_title = titleLine;
+
+    // 5. Gợi ý Họ tên (dòng đầu tiên không phải email, không chứa số dài, không trùng công ty/chức vụ)
+    const nameLine = lines.find(l =>
+        l !== result.company &&
+        l !== result.job_title &&
+        !l.includes("@") &&
+        !/(www\.|\.com|\.vn|tel|fax|đt|dđ|http)/i.test(l) &&
+        l.length >= 3 &&
+        l.length <= 40 &&
+        !/\d{5,}/.test(l)
+    );
+    if (nameLine) result.full_name = nameLine;
+
+    return result;
+}
+
+// Quét dự phòng bằng Tesseract.js ngay trên trình duyệt (miễn phí 100%, không cần API key)
+async function scanCardWithTesseract(blob) {
+    aiStatus.textContent = "🔄 AI server bận -> Đang tự đọc chữ trên máy (OCR miễn phí)...";
+    aiStatus.classList.remove("hidden");
+
+    const { data: { text } } = await Tesseract.recognize(blob, "vie+eng", {
+        logger: m => {
+            if (m.status === "recognizing text") {
+                const pct = Math.round((m.progress || 0) * 100);
+                aiStatus.textContent = `🔄 Đang đọc chữ trên máy... ${pct}%`;
+            }
+        }
+    });
+
+    return parseOcrText(text || "");
+}
+
+// Điền dữ liệu vào form (không ghi đè nếu đã có giá trị)
+function fillCardForm(info) {
+    if (info.full_name) document.getElementById("field-name").value = info.full_name;
+    if (info.company) document.getElementById("field-company").value = info.company;
+    if (info.job_title) document.getElementById("field-title").value = info.job_title;
+    if (info.phone) document.getElementById("field-phone").value = info.phone;
+    if (info.email) document.getElementById("field-email").value = info.email;
+    if (info.address) document.getElementById("field-address").value = info.address;
+}
+
+// Luồng chính: Thử AI Server (Gemini/OpenAI) trước -> lỗi/bận thì tự rơi về Tesseract.js
 async function scanCardWithAI(blob) {
     aiStatus.textContent = "✨ AI đang đọc thông tin trên cardvisit...";
     aiStatus.classList.remove("hidden");
+
     try {
         const imageBase64 = await blobToBase64(blob);
         const res = await fetch("/api/scan-card", {
@@ -415,16 +497,17 @@ async function scanCardWithAI(blob) {
         const json = await res.json();
         if (!res.ok) throw new Error((json.details ? json.details.join(" | ") : "") || json.error || "Lỗi AI");
 
-        const info = json.data || {};
-        if (info.full_name) document.getElementById("field-name").value = info.full_name;
-        if (info.company) document.getElementById("field-company").value = info.company;
-        if (info.job_title) document.getElementById("field-title").value = info.job_title;
-        if (info.phone) document.getElementById("field-phone").value = info.phone;
-        if (info.email) document.getElementById("field-email").value = info.email;
-        if (info.address) document.getElementById("field-address").value = info.address;
-        aiStatus.textContent = "✅ AI đã đọc xong! Kiểm tra lại rồi bấm Lưu.";
+        fillCardForm(json.data || {});
+        aiStatus.textContent = `✅ AI (${json.provider || "Cloud"}) đã đọc xong! Kiểm tra lại rồi bấm Lưu.`;
     } catch (err) {
-        aiStatus.textContent = "⚠️ Không tự đọc được ảnh (" + err.message + "), vui lòng nhập tay.";
+        // Fallback sang Tesseract.js ngay trên trình duyệt
+        try {
+            const localInfo = await scanCardWithTesseract(blob);
+            fillCardForm(localInfo);
+            aiStatus.textContent = "✅ Đã quét xong bằng OCR trên máy! Bạn rà lại tên/công ty rồi bấm Lưu.";
+        } catch (ocrErr) {
+            aiStatus.textContent = "⚠️ Không đọc được ảnh (" + ocrErr.message + "), vui lòng nhập tay.";
+        }
     }
 }
 
