@@ -1,1 +1,171 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CardVault AI - Kho Danh Thiếp Thông Minh</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <!-- Màn hình Đăng nhập -->
+    <div id="auth-screen" class="screen active">
+        <div class="auth-card">
+            <div class="logo-box">📇</div>
+            <h1>CardVault AI</h1>
+            <p class="subtitle">Chụp 1 chạm • AI tự đọc • Dùng chung cả team</p>
+            <form id="login-form">
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" id="login-email" placeholder="email@domain.com" required>
+                </div>
+                <div class="form-group">
+                    <label>Mật khẩu</label>
+                    <input type="password" id="login-password" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full" id="btn-login">Đăng nhập</button>
+            </form>
+            <p id="auth-error" class="error-text"></p>
+        </div>
+    </div>
+
+    <!-- Màn hình Chính -->
+    <div id="app-screen" class="screen">
+        <header class="app-header">
+            <div class="header-top">
+                <div class="brand">
+                    <span class="brand-icon">📇</span>
+                    <span class="brand-title">CardVault</span>
+                    <span id="card-count" class="badge">0</span>
+                </div>
+                <button id="btn-logout" class="btn-icon">Đăng xuất</button>
+            </div>
+
+            <!-- Thanh tìm kiếm -->
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="search-input" placeholder="Tìm tên, công ty, SĐT, ghi chú...">
+                <button id="btn-clear-search" class="btn-clear hidden">✕</button>
+            </div>
+
+            <!-- Chuyển chế độ xem -->
+            <div class="view-tabs">
+                <button class="tab-btn active" data-view="all">Tất cả thẻ</button>
+                <button class="tab-btn" data-view="company">Gom theo công ty</button>
+            </div>
+        </header>
+
+        <main class="app-content">
+            <div id="loading-state" class="state-box hidden">Đang tải danh sách...</div>
+            <div id="empty-state" class="state-box hidden">
+                <p>Chưa có cardvisit nào.</p>
+                <p class="hint">Bấm nút <strong>📸 Chụp & Tự đọc AI</strong> bên dưới để lưu ngay.</p>
+            </div>
+            <div id="cards-container"></div>
+        </main>
+
+        <!-- Input ẩn để bấm chụp nhanh 1 chạm -->
+        <input type="file" id="quick-snap-input" accept="image/*" capture="environment" hidden>
+
+        <!-- Cụm nút nổi -->
+        <div class="fab-group">
+            <button id="btn-quick-snap" class="fab fab-primary">
+                <span>📸 Chụp & Tự đọc AI</span>
+            </button>
+            <button id="btn-add-manual" class="fab fab-secondary" title="Thêm thủ công">
+                <span>+</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal Thêm / Sửa Cardvisit -->
+    <div id="card-modal" class="modal hidden">
+        <div class="modal-backdrop" id="modal-backdrop"></div>
+        <div class="modal-panel">
+            <div class="modal-header">
+                <h2 id="modal-title">Thêm cardvisit mới</h2>
+                <button id="btn-close-modal" class="btn-close">✕</button>
+            </div>
+            <form id="card-form" class="modal-body">
+                <input type="hidden" id="edit-card-id">
+
+                <!-- Trạng thái AI đang đọc -->
+                <div id="ai-status" class="ai-banner hidden">
+                    ✨ AI đang đọc thông tin trên cardvisit...
+                </div>
+
+                <!-- Khu vực ảnh -->
+                <div class="image-upload-row">
+                    <div class="upload-box">
+                        <input type="file" id="front-image-input" accept="image/*" capture="environment" hidden>
+                        <div class="upload-preview" id="front-preview">
+                            <span>📷 Chụp mặt trước</span>
+                        </div>
+                        <button type="button" class="btn-small-link hidden" id="btn-remove-front">Xóa ảnh</button>
+                    </div>
+                    <div class="upload-box">
+                        <input type="file" id="back-image-input" accept="image/*" capture="environment" hidden>
+                        <div class="upload-preview" id="back-preview">
+                            <span>🔄 Mặt sau (tùy chọn)</span>
+                        </div>
+                        <button type="button" class="btn-small-link hidden" id="btn-remove-back">Xóa ảnh</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Họ và tên <span class="req">*</span></label>
+                    <input type="text" id="field-name" placeholder="AI sẽ tự điền hoặc nhập tay..." required>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Công ty</label>
+                        <input type="text" id="field-company" list="company-datalist" placeholder="Tên công ty">
+                        <datalist id="company-datalist"></datalist>
+                    </div>
+                    <div class="form-group">
+                        <label>Chức vụ</label>
+                        <input type="text" id="field-title" placeholder="VD: Giám đốc">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Số điện thoại</label>
+                        <input type="tel" id="field-phone" placeholder="09xx xxx xxx">
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" id="field-email" placeholder="name@company.com">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Địa chỉ</label>
+                    <input type="text" id="field-address" placeholder="Địa chỉ công ty...">
+                </div>
+
+                <div class="form-group">
+                    <label>Ghi chú (Gặp ở đâu, nhu cầu gì...)</label>
+                    <textarea id="field-notes" rows="2" placeholder="VD: Gặp ở hội thảo Q4, quan tâm ARSmart..."></textarea>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-danger hidden" id="btn-delete-card">Xóa thẻ</button>
+                    <button type="submit" class="btn btn-primary btn-flex" id="btn-save-card">Lưu cardvisit</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Xem ảnh phóng to -->
+    <div id="lightbox-modal" class="lightbox hidden">
+        <button id="btn-close-lightbox" class="lightbox-close">✕</button>
+        <img id="lightbox-img" src="" alt="Cardvisit">
+    </div>
+
+    <script src="supabase-config.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
 
