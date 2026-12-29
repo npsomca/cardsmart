@@ -1,7 +1,8 @@
-// app.js
+// app.js - CardSmart (FinanceSmart Layout)
 let currentUser = null;
 let allCards = [];
-let currentView = "all";
+let currentView = "all"; // 'all' | 'company' | 'missing'
+let currentLayout = "grid"; // 'grid' | 'list'
 let frontFileBlob = null;
 let backFileBlob = null;
 let existingFrontUrl = "";
@@ -14,17 +15,33 @@ const loginForm = document.getElementById("login-form");
 const authError = document.getElementById("auth-error");
 const btnLogout = document.getElementById("btn-logout");
 
+const sidebar = document.getElementById("sidebar");
+const sidebarOverlay = document.getElementById("sidebar-overlay");
+const btnOpenSidebar = document.getElementById("btn-open-sidebar");
+const btnCloseSidebar = document.getElementById("btn-close-sidebar");
+
+const userEmailEl = document.getElementById("user-email");
+const userAvatarEl = document.getElementById("user-avatar");
+const pageTitleEl = document.getElementById("page-title");
+
 const searchInput = document.getElementById("search-input");
 const btnClearSearch = document.getElementById("btn-clear-search");
 const cardCount = document.getElementById("card-count");
 const cardsContainer = document.getElementById("cards-container");
 const loadingState = document.getElementById("loading-state");
 const emptyState = document.getElementById("empty-state");
-const tabButtons = document.querySelectorAll(".tab-btn");
 
 const quickSnapInput = document.getElementById("quick-snap-input");
-const btnQuickSnap = document.getElementById("btn-quick-snap");
-const btnAddManual = document.getElementById("btn-add-manual");
+const btnTopbarSnap = document.getElementById("btn-topbar-snap");
+const btnMobileFab = document.getElementById("btn-mobile-fab");
+const navQuickSnap = document.getElementById("nav-quick-snap");
+const navAddManual = document.getElementById("nav-add-manual");
+const btnToolbarAdd = document.getElementById("btn-toolbar-add");
+const navExportCsv = document.getElementById("nav-export-csv");
+const btnTopbarExport = document.getElementById("btn-topbar-export");
+
+const btnLayoutGrid = document.getElementById("btn-layout-grid");
+const btnLayoutList = document.getElementById("btn-layout-list");
 
 const cardModal = document.getElementById("card-modal");
 const modalTitle = document.getElementById("modal-title");
@@ -77,9 +94,26 @@ function showAuth() {
 function showApp() {
     authScreen.classList.remove("active");
     appScreen.classList.add("active");
+    const email = currentUser?.email || "User";
+    userEmailEl.textContent = email;
+    userAvatarEl.textContent = email.charAt(0).toUpperCase();
     loadCards();
 }
 
+// Sidebar mobile toggle
+function openSidebar() {
+    sidebar.classList.add("open");
+    sidebarOverlay.classList.remove("hidden");
+}
+function closeSidebar() {
+    sidebar.classList.remove("open");
+    sidebarOverlay.classList.add("hidden");
+}
+btnOpenSidebar.addEventListener("click", openSidebar);
+btnCloseSidebar.addEventListener("click", closeSidebar);
+sidebarOverlay.addEventListener("click", closeSidebar);
+
+// Đăng nhập / Đăng xuất
 loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     authError.textContent = "";
@@ -87,14 +121,13 @@ loginForm.addEventListener("submit", async (e) => {
     const password = document.getElementById("login-password").value;
     const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
     if (error) authError.textContent = error.message;
-    
 });
 
 btnLogout.addEventListener("click", async () => {
     await supabaseClient.auth.signOut();
 });
 
-// Tải danh sách
+// Tải dữ liệu
 async function loadCards() {
     loadingState.classList.remove("hidden");
     emptyState.classList.add("hidden");
@@ -112,8 +145,30 @@ async function loadCards() {
     }
 
     allCards = data || [];
+    updateKPIs();
     updateCompanySuggestions();
     renderCards();
+}
+
+function updateKPIs() {
+    const now = new Date();
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const companies = new Set(allCards.map(c => (c.company || "").trim()).filter(Boolean));
+    const newThisWeek = allCards.filter(c => new Date(c.created_at) >= weekAgo).length;
+    const newThisMonth = allCards.filter(c => new Date(c.created_at) >= startOfMonth).length;
+    const missingPhone = allCards.filter(c => !(c.phone || "").trim()).length;
+
+    document.getElementById("kpi-total").textContent = allCards.length;
+    document.getElementById("kpi-week").textContent = `+${newThisWeek} tuần này`;
+    document.getElementById("kpi-companies").textContent = companies.size;
+    document.getElementById("kpi-month").textContent = newThisMonth;
+    document.getElementById("kpi-missing").textContent = missingPhone;
+
+    document.getElementById("nav-count-all").textContent = allCards.length;
+    document.getElementById("nav-count-company").textContent = companies.size;
+    document.getElementById("nav-count-missing").textContent = missingPhone;
 }
 
 function updateCompanySuggestions() {
@@ -121,10 +176,58 @@ function updateCompanySuggestions() {
     companyDatalist.innerHTML = companies.map(c => `<option value="${escapeHtml(c)}">`).join("");
 }
 
+function setView(view) {
+    currentView = view;
+    const titles = {
+        all: "Tất cả thẻ",
+        company: "Theo công ty",
+        missing: "Thẻ thiếu SĐT"
+    };
+    pageTitleEl.textContent = titles[view] || "Tất cả thẻ";
+
+    document.querySelectorAll(".nav-item[data-view], #nav-missing-phone").forEach(el => el.classList.remove("active"));
+    if (view === "all") document.querySelector('.nav-item[data-view="all"]')?.classList.add("active");
+    if (view === "company") document.querySelector('.nav-item[data-view="company"]')?.classList.add("active");
+    if (view === "missing") document.getElementById("nav-missing-phone")?.classList.add("active");
+
+    document.querySelectorAll(".inline-tab").forEach(t => {
+        t.classList.toggle("active", t.dataset.view === view);
+    });
+
+    closeSidebar();
+    renderCards();
+}
+
+document.querySelectorAll(".nav-item[data-view]").forEach(btn => {
+    btn.addEventListener("click", () => setView(btn.dataset.view));
+});
+document.getElementById("nav-missing-phone").addEventListener("click", () => setView("missing"));
+document.querySelectorAll(".inline-tab").forEach(btn => {
+    btn.addEventListener("click", () => setView(btn.dataset.view));
+});
+
+// Chuyển đổi Grid / List
+btnLayoutGrid.addEventListener("click", () => {
+    currentLayout = "grid";
+    btnLayoutGrid.classList.add("active");
+    btnLayoutList.classList.remove("active");
+    cardsContainer.className = "cards-grid";
+});
+btnLayoutList.addEventListener("click", () => {
+    currentLayout = "list";
+    btnLayoutList.classList.add("active");
+    btnLayoutGrid.classList.remove("active");
+    cardsContainer.className = "cards-list";
+});
+
 function getFilteredCards() {
+    let list = [...allCards];
+    if (currentView === "missing") {
+        list = list.filter(c => !(c.phone || "").trim());
+    }
     const q = searchInput.value.trim().toLowerCase();
-    if (!q) return allCards;
-    return allCards.filter(c => {
+    if (!q) return list;
+    return list.filter(c => {
         const haystack = [c.full_name, c.company, c.job_title, c.phone, c.email, c.address, c.notes]
             .join(" ").toLowerCase();
         return haystack.includes(q);
@@ -142,32 +245,32 @@ function renderCards() {
     }
     emptyState.classList.add("hidden");
 
-    if (currentView === "all") {
-        cardsContainer.innerHTML = filtered.map(renderCardHtml).join("");
-    } else {
+    if (currentView === "company") {
+        cardsContainer.className = "cards-grid";
         const groups = {};
         filtered.forEach(c => {
             const comp = (c.company || "").trim() || "Chưa rõ công ty";
             if (!groups[comp]) groups[comp] = [];
             groups[comp].push(c);
         });
-
         const sortedCompanies = Object.keys(groups).sort((a, b) => a.localeCompare(b, "vi"));
         cardsContainer.innerHTML = sortedCompanies.map(comp => {
             const items = groups[comp];
-            const isOpen = searchInput.value.trim().length > 0 ? "" : "hidden";
             return `
                 <div class="company-group">
                     <div class="company-header" onclick="toggleCompanyGroup(this)">
                         <span class="company-header-title">🏢 ${escapeHtml(comp)}</span>
                         <span class="badge">${items.length} thẻ</span>
                     </div>
-                    <div class="company-cards ${isOpen}">
+                    <div class="company-cards">
                         ${items.map(renderCardHtml).join("")}
                     </div>
                 </div>
             `;
         }).join("");
+    } else {
+        cardsContainer.className = currentLayout === "grid" ? "cards-grid" : "cards-list";
+        cardsContainer.innerHTML = filtered.map(renderCardHtml).join("");
     }
 }
 
@@ -191,46 +294,62 @@ function renderCardHtml(c) {
     const backBtn = c.image_back_url ? `<button type="button" class="action-chip" onclick="openLightbox('${escapeHtml(c.image_back_url)}')">Mặt sau</button>` : "";
 
     return `
-        <div class="card-item">
-            ${thumbHtml}
-            <div class="card-info">
-                <div class="card-name">${escapeHtml(c.full_name)}</div>
-                <div class="card-meta">
-                    ${c.job_title ? `<span>${escapeHtml(c.job_title)}</span>` : ""}
-                    ${c.job_title && c.company ? " • " : ""}
-                    ${c.company ? `<span class="card-company">${escapeHtml(c.company)}</span>` : ""}
-                </div>
-                ${c.phone ? `<div class="card-meta">📱 ${escapeHtml(c.phone)}</div>` : ""}
-                ${c.notes ? `<div class="card-notes">📝 ${escapeHtml(c.notes)}</div>` : ""}
-                <div class="card-actions">
-                    ${callBtn}
-                    ${zaloBtn}
-                    ${vcfBtn}
-                    ${backBtn}
-                    <button type="button" class="action-chip" onclick="openEditModal('${c.id}')">✏️ Sửa</button>
+        <article class="card-item">
+            <div class="card-top">
+                ${thumbHtml}
+                <div class="card-head-info">
+                    <div class="card-name">${escapeHtml(c.full_name)}</div>
+                    ${c.job_title ? `<div class="card-title">${escapeHtml(c.job_title)}</div>` : ""}
+                    ${c.company ? `<span class="company-badge">${escapeHtml(c.company)}</span>` : ""}
                 </div>
             </div>
-        </div>
+            <div class="card-details">
+                ${c.phone ? `<div class="detail-line">📱 <strong>${escapeHtml(c.phone)}</strong></div>` : `<div class="detail-line">📱 <span style="color:#D97706">Chưa có SĐT</span></div>`}
+                ${c.email ? `<div class="detail-line">✉️ ${escapeHtml(c.email)}</div>` : ""}
+                ${c.notes ? `<div class="card-notes">📝 ${escapeHtml(c.notes)}</div>` : ""}
+            </div>
+            <div class="card-actions">
+                ${callBtn}
+                ${zaloBtn}
+                ${vcfBtn}
+                ${backBtn}
+                <button type="button" class="action-chip" onclick="openEditModal('${c.id}')">✏️ Sửa</button>
+            </div>
+        </article>
     `;
 }
 
-// Xuất file danh bạ .vcf để lưu thẳng vào iPhone/Android
+// Xuất Excel (CSV UTF-8 BOM)
+function exportToCsv() {
+    if (allCards.length === 0) return alert("Chưa có dữ liệu để xuất.");
+    const headers = ["Họ và tên", "Công ty", "Chức vụ", "Số điện thoại", "Email", "Địa chỉ", "Ghi chú", "Ngày lưu"];
+    const rows = allCards.map(c => [
+        c.full_name, c.company, c.job_title, c.phone, c.email, c.address, c.notes,
+        c.created_at ? new Date(c.created_at).toLocaleDateString("vi-VN") : ""
+    ].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(","));
+
+    const csv = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `CardSmart_DanhThiep_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+navExportCsv.addEventListener("click", exportToCsv);
+btnTopbarExport.addEventListener("click", exportToCsv);
+
+// Xuất file .vcf
 window.downloadVcf = function(id) {
     const c = allCards.find(x => x.id === id);
     if (!c) return;
     const vcard = [
-        "BEGIN:VCARD",
-        "VERSION:3.0",
-        `FN:${c.full_name || ""}`,
-        `ORG:${c.company || ""}`,
-        `TITLE:${c.job_title || ""}`,
-        `TEL;TYPE=CELL:${c.phone || ""}`,
-        `EMAIL:${c.email || ""}`,
-        `ADR:;;${c.address || ""}`,
-        `NOTE:${c.notes || ""}`,
-        "END:VCARD"
+        "BEGIN:VCARD", "VERSION:3.0",
+        `FN:${c.full_name || ""}`, `ORG:${c.company || ""}`, `TITLE:${c.job_title || ""}`,
+        `TEL;TYPE=CELL:${c.phone || ""}`, `EMAIL:${c.email || ""}`,
+        `ADR:;;${c.address || ""}`, `NOTE:${c.notes || ""}`, "END:VCARD"
     ].join("\n");
-
     const blob = new Blob([vcard], { type: "text/vcard;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -240,35 +359,25 @@ window.downloadVcf = function(id) {
     URL.revokeObjectURL(url);
 };
 
+// Tìm kiếm
 searchInput.addEventListener("input", () => {
     btnClearSearch.classList.toggle("hidden", !searchInput.value);
     renderCards();
 });
-
 btnClearSearch.addEventListener("click", () => {
     searchInput.value = "";
     btnClearSearch.classList.add("hidden");
     renderCards();
 });
 
-tabButtons.forEach(btn => {
-    btn.addEventListener("click", () => {
-        tabButtons.forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentView = btn.dataset.view;
-        renderCards();
-    });
-});
-
-// Nén ảnh & chuyển sang Base64 để gửi AI
-function compressImage(file, maxWidth = 1200, quality = 0.78) {
+// Nén ảnh & AI Scan
+function compressImage(file, maxWidth = 900, quality = 0.72) {
     return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (e) => {
             const img = new Image();
             img.onload = () => {
-                let width = img.width;
-                let height = img.height;
+                let width = img.width, height = img.height;
                 if (width > maxWidth) {
                     height = Math.round((height * maxWidth) / width);
                     width = maxWidth;
@@ -293,11 +402,9 @@ function blobToBase64(blob) {
     });
 }
 
-// Gọi API AI đọc cardvisit
 async function scanCardWithAI(blob) {
     aiStatus.textContent = "✨ AI đang đọc thông tin trên cardvisit...";
     aiStatus.classList.remove("hidden");
-
     try {
         const imageBase64 = await blobToBase64(blob);
         const res = await fetch("/api/scan-card", {
@@ -306,7 +413,6 @@ async function scanCardWithAI(blob) {
             body: JSON.stringify({ imageBase64, mimeType: "image/jpeg" })
         });
         const json = await res.json();
-
         if (!res.ok) throw new Error((json.details ? json.details.join(" | ") : "") || json.error || "Lỗi AI");
 
         const info = json.data || {};
@@ -316,36 +422,41 @@ async function scanCardWithAI(blob) {
         if (info.phone) document.getElementById("field-phone").value = info.phone;
         if (info.email) document.getElementById("field-email").value = info.email;
         if (info.address) document.getElementById("field-address").value = info.address;
-
-        aiStatus.textContent = "✅ AI đã đọc xong! Bạn kiểm tra lại và bấm Lưu.";
+        aiStatus.textContent = "✅ AI đã đọc xong! Kiểm tra lại rồi bấm Lưu.";
     } catch (err) {
-        aiStatus.textContent = "⚠️ Không tự đọc được ảnh (" + err.message + "), bạn vui lòng nhập tay.";
+        aiStatus.textContent = "⚠️ Không tự đọc được ảnh (" + err.message + "), vui lòng nhập tay.";
     }
 }
 
-// Nút Chụp & Tự đọc AI 1 chạm
-btnQuickSnap.addEventListener("click", () => quickSnapInput.click());
+// Chụp nhanh 1 chạm
+function triggerQuickSnap() {
+    closeSidebar();
+    quickSnapInput.click();
+}
+btnTopbarSnap.addEventListener("click", triggerQuickSnap);
+btnMobileFab.addEventListener("click", triggerQuickSnap);
+navQuickSnap.addEventListener("click", triggerQuickSnap);
 
 quickSnapInput.addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-
     resetModalForNew();
     cardModal.classList.remove("hidden");
-
-    frontFileBlob = await compressImage(file, 900, 0.7);
+    frontFileBlob = await compressImage(file);
     frontPreview.innerHTML = `<img src="${URL.createObjectURL(frontFileBlob)}" alt="Front">`;
     btnRemoveFront.classList.remove("hidden");
-
     await scanCardWithAI(frontFileBlob);
     quickSnapInput.value = "";
 });
 
-// Nút thêm thủ công
-btnAddManual.addEventListener("click", () => {
+// Thêm thủ công
+function openNewManual() {
+    closeSidebar();
     resetModalForNew();
     cardModal.classList.remove("hidden");
-});
+}
+navAddManual.addEventListener("click", openNewManual);
+btnToolbarAdd.addEventListener("click", openNewManual);
 
 function resetModalForNew() {
     cardForm.reset();
@@ -363,7 +474,6 @@ function resetModalForNew() {
     modalTitle.textContent = "Thêm cardvisit mới";
 }
 
-// Chọn/chụp ảnh trong modal
 frontPreview.addEventListener("click", () => frontInput.click());
 backPreview.addEventListener("click", () => backInput.click());
 
@@ -385,17 +495,12 @@ backInput.addEventListener("change", async (e) => {
 });
 
 btnRemoveFront.addEventListener("click", () => {
-    frontFileBlob = null;
-    existingFrontUrl = "";
-    frontInput.value = "";
+    frontFileBlob = null; existingFrontUrl = ""; frontInput.value = "";
     frontPreview.innerHTML = "<span>📷 Chụp mặt trước</span>";
     btnRemoveFront.classList.add("hidden");
 });
-
 btnRemoveBack.addEventListener("click", () => {
-    backFileBlob = null;
-    existingBackUrl = "";
-    backInput.value = "";
+    backFileBlob = null; existingBackUrl = ""; backInput.value = "";
     backPreview.innerHTML = "<span>🔄 Mặt sau (tùy chọn)</span>";
     btnRemoveBack.classList.add("hidden");
 });
@@ -446,7 +551,6 @@ cardForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     btnSaveCard.disabled = true;
     btnSaveCard.textContent = "Đang lưu...";
-
     try {
         let frontUrl = existingFrontUrl;
         let backUrl = existingBackUrl;
@@ -475,7 +579,6 @@ cardForm.addEventListener("submit", async (e) => {
             const { error } = await supabaseClient.from("card_contacts").insert([payload]);
             if (error) throw error;
         }
-
         closeModal();
         await loadCards();
     } catch (err) {
@@ -508,4 +611,3 @@ function escapeHtml(str) {
 }
 
 init();
-
