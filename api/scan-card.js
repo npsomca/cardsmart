@@ -27,7 +27,7 @@ export default async function handler(req, res) {
 Trường nào không có thì để "".`;
 
         // Thử lần lượt các model để tránh lỗi quá tải / timeout trên Vercel
-        const models = ["gemini-3.8-flash", "gemini-2.5-flash"];
+        const models = ["gemini-3.8-flash"];
         let lastError = "";
 
         for (const model of models) {
