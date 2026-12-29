@@ -333,7 +333,7 @@ quickSnapInput.addEventListener("change", async (e) => {
     resetModalForNew();
     cardModal.classList.remove("hidden");
 
-    frontFileBlob = await compressImage(file);
+    frontFileBlob = await compressImage(file, 900, 0.7);
     frontPreview.innerHTML = `<img src="${URL.createObjectURL(frontFileBlob)}" alt="Front">`;
     btnRemoveFront.classList.remove("hidden");
 
