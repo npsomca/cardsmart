@@ -87,7 +87,7 @@ loginForm.addEventListener("submit", async (e) => {
     const password = document.getElementById("login-password").value;
     const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
     if (error) authError.textContent = error.message;
-    /*if (error) authError.textContent = "Sai email hoặc mật khẩu!";
+    
 });
 
 btnLogout.addEventListener("click", async () => {
