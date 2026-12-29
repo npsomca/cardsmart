@@ -28,7 +28,7 @@ Hãy trích xuất thông tin từ ảnh danh thiếp này và CHỈ trả về 
 Nếu trường nào không có trên ảnh thì để chuỗi rỗng "".`;
 
         const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
             {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -66,4 +66,3 @@ Nếu trường nào không có trên ảnh thì để chuỗi rỗng "".`;
         return res.status(500).json({ error: "Không đọc được ảnh: " + err.message });
     }
 }
-
