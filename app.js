@@ -307,7 +307,7 @@ async function scanCardWithAI(blob) {
         });
         const json = await res.json();
 
-        if (!res.ok) throw new Error(json.error || "Lỗi AI");
+        if (!res.ok) throw new Error((json.details ? json.details.join(" | ") : "") || json.error || "Lỗi AI");
 
         const info = json.data || {};
         if (info.full_name) document.getElementById("field-name").value = info.full_name;
